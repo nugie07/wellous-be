@@ -1,0 +1,28 @@
+1. Export by Product
+2. Typeform Id untuk per product
+3. Pengaturan vendor terhadap Product
+4. Halaman Setting Template Pesan setiap product
+
+
+WAHA_API_KEY=880eb231c1e048678a5d701988969912
+WAHA_DASHBOARD_USERNAME=admin
+WAHA_DASHBOARD_PASSWORD=ac1a38b400ab426d8d6dfba6e2956002
+WHATSAPP_SWAGGER_USERNAME=admin
+WHATSAPP_SWAGGER_PASSWORD=ac1a38b400ab426d8d6dfba6e2956002
+
+
+Mapping-nya begini:
+Nama Lengkap -> lead.name
+Nomor Telepon -> lead.phone
+Alamat Email -> lead.email
+Akun Instagram -> lead.ig_tiktok
+Kota Tempat Tinggal -> lead.city
+Apa Informasi yang kamu butuhkan -> lead.information
+kode voucher S-GLOW... -> lead.voucher_code
+Apakah kamu pernah membeli... -> lead.purchased
+nomor WhatsApp dealer... -> lead.vendor_phone
+
+Yang perlu kamu waspadai ada 2:
+Nomor Telepon di code sekarang cuma baca phone_number, bukan fallback text. Jadi di Typeform sebaiknya question type-nya phone number, bukan short text. Kalau ternyata di dashboard kamu pakai text biasa, field ini bakal kebaca kosong.
+Lead tetap bisa gagal dibuat kalau product_id tidak berhasil di-resolve dari form_id atau hidden field product. Logic itu ada di [handlers_webhook.go (line 157)](/Users/mac/Documents/arafat/wellous/api-wellous/handlers_webhook.go:157) dan validasi akhirnya di [handlers_webhook.go (line 357)](/Users/mac/Documents/arafat/wellous/api-wellous/handlers_webhook.go:357).
+Kalau mau, aku bisa lanjut bantu cek satu-satu: field Typeform kamu idealnya pakai tipe apa saja supaya aman 100% dengan parser BE sekarang.

@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+
+# Go build/test output
+bin/
+tmp/
+api-wellous
+*.exe
+*.test
+*.out
+coverage.out
+
+# OS/editor noise
+.DS_Store
+Thumbs.db

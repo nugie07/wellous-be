@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgre
+      POSTGRES_PASSWORD: "12345"
+      POSTGRES_DB: wellous
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgre -d wellous"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api-wellous:
+    build: .
+    env_file: .env
+    environment:
+      DB_HOST: postgres   # override karena .env kamu set localhost
+      GIN_MODE: release
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
