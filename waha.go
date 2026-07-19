@@ -228,12 +228,14 @@ func buildCustomerAssignedMessage(lead Lead, product Product) string {
 	return strings.Join(lines, "\n")
 }
 
-type wahaSendResult struct {
+// providerSendResult is the common result shape produced by any WhatsApp
+// provider client (WAHA, AppSHD/WABA) after attempting to send a message.
+type providerSendResult struct {
 	ProviderMessageID string
 	Response          JSONB
 }
 
-func buildMessageLog(lead Lead, vendor Vendor, recipientType, templateKey, recipientNumber, messageBody string) MessageLog {
+func buildMessageLog(lead Lead, vendor Vendor, recipientType, templateKey, recipientNumber, messageBody, provider string) MessageLog {
 	var vendorID *string
 	if vendor.ID != "" {
 		vendorID = &vendor.ID
@@ -244,13 +246,13 @@ func buildMessageLog(lead Lead, vendor Vendor, recipientType, templateKey, recip
 		RecipientType:   recipientType,
 		TemplateKey:     templateKey,
 		RecipientNumber: recipientNumber,
-		Provider:        "waha",
+		Provider:        provider,
 		Status:          "pending",
 		MessageBody:     messageBody,
 	}
 }
 
-func markMessageLog(db *gorm.DB, log MessageLog, status string, providerResult *wahaSendResult, err error) {
+func markMessageLog(db *gorm.DB, log MessageLog, status string, providerResult *providerSendResult, err error) {
 	updates := map[string]any{"status": status}
 	now := time.Now()
 	if status == "sent" {
@@ -267,7 +269,32 @@ func markMessageLog(db *gorm.DB, log MessageLog, status string, providerResult *
 }
 
 func sendAssignmentMessages(db *gorm.DB, lead Lead, vendor Vendor, product Product) {
-	client, clientErr := newWAHAClient(db)
+	provider := activeWhatsAppProvider(db)
+
+	var wahaCli *wahaClient
+	var appshdCli *appshdClient
+	var clientErr error
+	if provider == "waba" {
+		appshdCli, clientErr = newAppSHDClient(db)
+	} else {
+		wahaCli, clientErr = newWAHAClient(db)
+	}
+
+	// send dispatches a single recipient's message through the active provider.
+	// For "waha" it keeps the exact existing sendTextWithButton behavior; for
+	// "waba" it sends the pre-approved template with positional variables.
+	send := func(recipientType, destination, message, buttonLabel, templateCode string, variables []string) (*providerSendResult, error) {
+		if clientErr != nil {
+			return nil, clientErr
+		}
+		if provider == "waba" {
+			if templateCode == "" {
+				return nil, fmt.Errorf("no template_code configured for provider=waba, recipient_type=%s", recipientType)
+			}
+			return appshdCli.sendTemplateMessage(destination, templateCode, variables, "")
+		}
+		return wahaCli.sendTextWithButton(normalizeWAHAChatID(destination), message, buttonLabel)
+	}
 
 	dealerMessage := buildDealerAssignedMessage(lead, product, vendor)
 	dealerTemplateKey := "dealer_assigned_lead"
@@ -275,6 +302,16 @@ func sendAssignmentMessages(db *gorm.DB, lead Lead, vendor Vendor, product Produ
 	if dealerTemplate != "" {
 		dealerMessage = renderAssignmentTemplate(dealerTemplate, lead, product, vendor)
 		dealerTemplateKey = dealerResolvedTemplateKey
+	}
+	dealerTemplateCode := resolveWABATemplateCode(db, product.DealerTemplateCode, appshdDealerTemplateCodeSettingKey)
+	dealerVariables := []string{
+		vendor.Name,
+		resolveProductName(lead, product),
+		lead.Name,
+		normalizeReadablePhone(lead.Phone),
+		lead.IgTiktok,
+		lead.City,
+		lead.Information,
 	}
 
 	customerMessage := buildCustomerAssignedMessage(lead, product)
@@ -284,16 +321,20 @@ func sendAssignmentMessages(db *gorm.DB, lead Lead, vendor Vendor, product Produ
 		customerMessage = renderAssignmentTemplate(customerTemplate, lead, product, vendor)
 		customerTemplateKey = customerResolvedTemplateKey
 	}
+	customerTemplateCode := resolveWABATemplateCode(db, product.CustomerTemplateCode, appshdCustomerTemplateCodeSettingKey)
+	customerProductName := strings.TrimSpace(product.Name)
+	if customerProductName == "" {
+		customerProductName = resolveProductName(lead, product)
+	}
+	customerVariables := []string{lead.Name, customerProductName, vendor.Name}
 
-	dealerLog := buildMessageLog(lead, vendor, "dealer", dealerTemplateKey, vendor.WhatsappNumber, dealerMessage)
+	dealerLog := buildMessageLog(lead, vendor, "dealer", dealerTemplateKey, vendor.WhatsappNumber, dealerMessage, provider)
 	if err := db.Create(&dealerLog).Error; err == nil {
 		switch {
 		case vendor.WhatsappNumber == "":
 			markMessageLog(db, dealerLog, "skipped", nil, errors.New("dealer whatsapp_number is empty"))
-		case clientErr != nil:
-			markMessageLog(db, dealerLog, "failed", nil, clientErr)
 		default:
-			result, err := client.sendTextWithButton(normalizeWAHAChatID(vendor.WhatsappNumber), dealerMessage, "Konfirm")
+			result, err := send("dealer", vendor.WhatsappNumber, dealerMessage, "Konfirm", dealerTemplateCode, dealerVariables)
 			if err != nil {
 				markMessageLog(db, dealerLog, "failed", result, err)
 			} else {
@@ -302,15 +343,13 @@ func sendAssignmentMessages(db *gorm.DB, lead Lead, vendor Vendor, product Produ
 		}
 	}
 
-	customerLog := buildMessageLog(lead, vendor, "customer", customerTemplateKey, lead.Phone, customerMessage)
+	customerLog := buildMessageLog(lead, vendor, "customer", customerTemplateKey, lead.Phone, customerMessage, provider)
 	if err := db.Create(&customerLog).Error; err == nil {
 		switch {
 		case lead.Phone == "":
 			markMessageLog(db, customerLog, "skipped", nil, errors.New("customer phone is empty"))
-		case clientErr != nil:
-			markMessageLog(db, customerLog, "failed", nil, clientErr)
 		default:
-			result, err := client.sendTextWithButton(normalizeWAHAChatID(lead.Phone), customerMessage, "Terima Kasih")
+			result, err := send("customer", lead.Phone, customerMessage, "Terima Kasih", customerTemplateCode, customerVariables)
 			if err != nil {
 				markMessageLog(db, customerLog, "failed", result, err)
 			} else {
@@ -322,7 +361,7 @@ func sendAssignmentMessages(db *gorm.DB, lead Lead, vendor Vendor, product Produ
 
 // sendTextWithButton sends message with a reply button (tombol seperti di gambar: "Terima Kasih" / "Konfirm").
 // Menggunakan WAHA POST /api/sendButtons (interactive message). Jika gagal (engine/Plus), fallback ke sendText.
-func (w *wahaClient) sendTextWithButton(chatID, text, buttonText string) (*wahaSendResult, error) {
+func (w *wahaClient) sendTextWithButton(chatID, text, buttonText string) (*providerSendResult, error) {
 	payload := map[string]any{
 		"session": w.session,
 		"chatId":  chatID,
@@ -351,7 +390,7 @@ func (w *wahaClient) sendTextWithButton(chatID, text, buttonText string) (*wahaS
 		_ = json.Unmarshal(respBody, &responsePayload)
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		result := &wahaSendResult{Response: responsePayload}
+		result := &providerSendResult{Response: responsePayload}
 		if id, ok := responsePayload["id"].(string); ok {
 			result.ProviderMessageID = id
 		}
@@ -361,7 +400,7 @@ func (w *wahaClient) sendTextWithButton(chatID, text, buttonText string) (*wahaS
 	return w.sendText(chatID, text)
 }
 
-func (w *wahaClient) sendText(chatID, text string) (*wahaSendResult, error) {
+func (w *wahaClient) sendText(chatID, text string) (*providerSendResult, error) {
 	body, err := json.Marshal(map[string]string{
 		"session": w.session,
 		"chatId":  chatID,
@@ -395,10 +434,10 @@ func (w *wahaClient) sendText(chatID, text string) (*wahaSendResult, error) {
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &wahaSendResult{Response: responsePayload}, fmt.Errorf("waha sendText failed with status %d", resp.StatusCode)
+		return &providerSendResult{Response: responsePayload}, fmt.Errorf("waha sendText failed with status %d", resp.StatusCode)
 	}
 
-	result := &wahaSendResult{Response: responsePayload}
+	result := &providerSendResult{Response: responsePayload}
 	if id, ok := responsePayload["id"].(string); ok {
 		result.ProviderMessageID = id
 	}

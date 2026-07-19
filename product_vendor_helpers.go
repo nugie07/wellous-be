@@ -8,6 +8,7 @@ import (
 )
 
 const defaultMessageTemplateSettingKey = "default_message_template"
+const whatsappProviderSettingKey = "whatsapp_provider"
 
 func normalizeStringList(values []string) []string {
 	seen := map[string]struct{}{}
@@ -152,6 +153,20 @@ func getSettingValue(db *gorm.DB, key string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(setting.Value), nil
+}
+
+// activeWhatsAppProvider returns the currently configured WhatsApp provider
+// ("waha" or "waba"). Defaults to "waha" when unset/empty or on lookup error,
+// so existing installs keep their current behavior unless explicitly switched.
+func activeWhatsAppProvider(db *gorm.DB) string {
+	value, err := getSettingValue(db, whatsappProviderSettingKey)
+	if err != nil || value == "" {
+		return "waha"
+	}
+	if value != "waha" && value != "waba" {
+		return "waha"
+	}
+	return value
 }
 
 func ensureUniqueTypeformID(db *gorm.DB, typeformID, exceptProductID string) error {

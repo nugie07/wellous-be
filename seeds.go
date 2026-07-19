@@ -232,7 +232,13 @@ func seedSettings(db *gorm.DB) {
 		{Key: "waha_secret_access_key", Value: "wellous-waha-local-2026", UpdatedAt: time.Now()},
 		{Key: "waha_base_url", Value: "http://waha:3000", UpdatedAt: time.Now()},
 		{Key: "waha_session_name", Value: "default", UpdatedAt: time.Now()},
-		{Key: "waba_access_token", Value: "waba-access-demo", UpdatedAt: time.Now()},
+		{Key: "whatsapp_provider", Value: "waha", UpdatedAt: time.Now()},
+		{Key: "appshd_base_url", Value: "", UpdatedAt: time.Now()},
+		{Key: "appshd_api_key", Value: "", UpdatedAt: time.Now()},
+		{Key: "appshd_client_id", Value: "", UpdatedAt: time.Now()},
+		{Key: "appshd_sender_id_wa", Value: "", UpdatedAt: time.Now()},
+		{Key: "appshd_dealer_template_code", Value: "", UpdatedAt: time.Now()},
+		{Key: "appshd_customer_template_code", Value: "", UpdatedAt: time.Now()},
 		{Key: "auto_assign_enabled", Value: "false", UpdatedAt: time.Now()},
 	}
 	for i := range settings {

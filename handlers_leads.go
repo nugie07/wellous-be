@@ -295,10 +295,11 @@ func (h *LeadsHandler) processAssignment(leadID, vendorID, userID string) error 
 	}
 
 	// Cek nomor WA customer aktif via WAHA /api/contacts/check-exists. Jika tidak valid, lead tetap Unassigned + remark.
+	// Gate ini WAHA-spesifik (AppSHD/WABA tidak punya endpoint setara) — dilewati saat provider aktif = waba.
 	leadPhone := strings.TrimSpace(lead.Phone)
 	if leadPhone == "" {
 		log.Printf("[assign] lead_id=%s phone kosong, skip validasi WAHA (tetap lanjut assign)", leadID)
-	} else if !CheckNumberExists(h.db, lead.Phone) {
+	} else if activeWhatsAppProvider(h.db) == "waha" && !CheckNumberExists(h.db, lead.Phone) {
 		_ = h.db.Model(&lead).Update("remark", "Nomer Whatsapp Tidak Valid")
 		log.Printf("[assign] lead_id=%s ditolak: nomor WA tidak valid/ tidak terdaftar (phone=%s)", leadID, leadPhone)
 		return fmt.Errorf("nomor WhatsApp lead tidak valid atau tidak terdaftar: %s", lead.LeadID)
@@ -382,8 +383,9 @@ func (h *LeadsHandler) Assign(c *gin.Context) {
 		return
 	}
 	// Validasi nomor WA customer (sama seperti Assign All / processAssignment).
+	// Gate ini WAHA-spesifik — dilewati saat provider aktif = waba.
 	leadPhone := strings.TrimSpace(lead.Phone)
-	if leadPhone != "" && !CheckNumberExists(h.db, lead.Phone) {
+	if activeWhatsAppProvider(h.db) == "waha" && leadPhone != "" && !CheckNumberExists(h.db, lead.Phone) {
 		_ = h.db.Model(&lead).Update("remark", "Nomer Whatsapp Tidak Valid")
 		fail(c, http.StatusBadRequest, "Nomor WhatsApp lead tidak valid atau tidak terdaftar di WA", nil)
 		return

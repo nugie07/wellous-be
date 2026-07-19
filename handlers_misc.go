@@ -26,6 +26,8 @@ func productToResp(p Product) gin.H {
 		"message_template":          p.MessageTemplate,
 		"dealer_message_template":   p.DealerMessageTemplate,
 		"customer_message_template": p.CustomerMessageTemplate,
+		"dealer_template_code":      p.DealerTemplateCode,
+		"customer_template_code":    p.CustomerTemplateCode,
 		"created_at":                p.CreatedAt,
 	}
 }
@@ -49,6 +51,8 @@ func (h *ProductsHandler) Create(c *gin.Context) {
 		MessageTemplate         string `json:"message_template"`
 		DealerMessageTemplate   string `json:"dealer_message_template"`
 		CustomerMessageTemplate string `json:"customer_message_template"`
+		DealerTemplateCode      string `json:"dealer_template_code"`
+		CustomerTemplateCode    string `json:"customer_template_code"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		fail(c, http.StatusBadRequest, "Validation failed", err.Error())
@@ -74,6 +78,8 @@ func (h *ProductsHandler) Create(c *gin.Context) {
 		MessageTemplate:         body.MessageTemplate,
 		DealerMessageTemplate:   body.DealerMessageTemplate,
 		CustomerMessageTemplate: body.CustomerMessageTemplate,
+		DealerTemplateCode:      body.DealerTemplateCode,
+		CustomerTemplateCode:    body.CustomerTemplateCode,
 	}
 	if err := h.db.Create(&product).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "Failed to create product", err.Error())
@@ -116,6 +122,8 @@ func (h *ProductsHandler) Update(c *gin.Context) {
 		MessageTemplate         *string `json:"message_template"`
 		DealerMessageTemplate   *string `json:"dealer_message_template"`
 		CustomerMessageTemplate *string `json:"customer_message_template"`
+		DealerTemplateCode      *string `json:"dealer_template_code"`
+		CustomerTemplateCode    *string `json:"customer_template_code"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		fail(c, http.StatusBadRequest, "Validation failed", err.Error())
@@ -151,6 +159,12 @@ func (h *ProductsHandler) Update(c *gin.Context) {
 	}
 	if body.CustomerMessageTemplate != nil {
 		product.CustomerMessageTemplate = *body.CustomerMessageTemplate
+	}
+	if body.DealerTemplateCode != nil {
+		product.DealerTemplateCode = *body.DealerTemplateCode
+	}
+	if body.CustomerTemplateCode != nil {
+		product.CustomerTemplateCode = *body.CustomerTemplateCode
 	}
 	if err := h.db.Save(&product).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "Failed to update product", err.Error())
@@ -443,6 +457,7 @@ func newMessageLogsHandler(db *gorm.DB) *MessageLogsHandler {
 func (h *MessageLogsHandler) List(c *gin.Context) {
 	status := c.Query("status")
 	recipientType := c.Query("recipient_type")
+	provider := c.Query("provider")
 	leadID := c.Query("lead_id")
 	page := 1
 	perPage := 50
@@ -465,6 +480,9 @@ func (h *MessageLogsHandler) List(c *gin.Context) {
 	}
 	if recipientType != "" {
 		q = q.Where("recipient_type = ?", recipientType)
+	}
+	if provider != "" {
+		q = q.Where("provider = ?", provider)
 	}
 	if leadID != "" {
 		q = q.Where("lead_id = ?", leadID)

@@ -59,6 +59,8 @@ type Product struct {
 	MessageTemplate         string    `gorm:"column:message_template;type:text" json:"message_template"`
 	DealerMessageTemplate   string    `gorm:"column:dealer_message_template;type:text" json:"dealer_message_template"`
 	CustomerMessageTemplate string    `gorm:"column:customer_message_template;type:text" json:"customer_message_template"`
+	DealerTemplateCode      string    `gorm:"column:dealer_template_code;size:64" json:"dealer_template_code"`
+	CustomerTemplateCode    string    `gorm:"column:customer_template_code;size:64" json:"customer_template_code"`
 	CreatedAt               time.Time `json:"created_at"`
 }
 
