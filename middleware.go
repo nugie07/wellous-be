@@ -9,6 +9,7 @@ import (
 
 func corsMiddleware() gin.HandlerFunc {
 	allowedOrigins := map[string]struct{}{
+		"https://leads.wellousindonesia.com":   {},
 		"https://wellous.techfree.online":      {},
 		"https://wellous.lalapan.online":       {},
 		"http://wellous.lalapan.online":        {},
