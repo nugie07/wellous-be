@@ -411,8 +411,13 @@ func (h *WebhookHandler) handleTypeformPayload(c *gin.Context, body []byte, forc
 
 	// Cek nomor WA valid via WAHA /api/contacts/check-exists. Jika tidak valid, masuk Unassigned + remark.
 	// Gate ini WAHA-spesifik — dilewati saat provider aktif = waba.
-	if activeWhatsAppProvider(h.db) == "waha" && strings.TrimSpace(lead.Phone) != "" && !CheckNumberExists(h.db, lead.Phone) {
-		lead.Remark = "Nomer Whatsapp Tidak Valid"
+	if strings.TrimSpace(lead.Phone) != "" {
+		provider := activeWhatsAppProvider(h.db)
+		if provider == "waha" && !CheckNumberExists(h.db, lead.Phone) {
+			lead.Remark = "Nomer Whatsapp Tidak Valid"
+		} else if provider == "waba" && !CheckWabaNumberExists(lead.Phone) {
+			lead.Remark = "Nomer Whatsapp Tidak Valid"
+		}
 	}
 
 	if err := h.db.Create(&lead).Error; err != nil {

@@ -15,18 +15,29 @@ services:
       timeout: 5s
       retries: 10
 
+  wa-validator:
+    build: ../wa-validator
+    restart: always
+    volumes:
+      - wa_auth:/app/.wwebjs_auth
+
   api-wellous:
     build: .
     env_file: .env
     environment:
       DB_HOST: postgres   # override karena .env kamu set localhost
+      DB_USER: postgre
+      DB_PASSWORD: "12345"
       GIN_MODE: release
     depends_on:
       postgres:
         condition: service_healthy
+      wa-validator:
+        condition: service_started
     restart: on-failure
     ports:
       - "8080:8080"
 
 volumes:
   pgdata:
+  wa_auth:

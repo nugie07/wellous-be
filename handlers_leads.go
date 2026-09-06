@@ -302,10 +302,17 @@ func (h *LeadsHandler) processAssignment(leadID, vendorID, userID string) error 
 	leadPhone := strings.TrimSpace(lead.Phone)
 	if leadPhone == "" {
 		log.Printf("[assign] lead_id=%s phone kosong, skip validasi WAHA (tetap lanjut assign)", leadID)
-	} else if activeWhatsAppProvider(h.db) == "waha" && !CheckNumberExists(h.db, lead.Phone) {
-		_ = h.db.Model(&lead).Update("remark", "Nomer Whatsapp Tidak Valid")
-		log.Printf("[assign] lead_id=%s ditolak: nomor WA tidak valid/ tidak terdaftar (phone=%s)", leadID, leadPhone)
-		return fmt.Errorf("nomor WhatsApp lead tidak valid atau tidak terdaftar: %s", lead.LeadID)
+	} else {
+		provider := activeWhatsAppProvider(h.db)
+		if provider == "waha" && !CheckNumberExists(h.db, lead.Phone) {
+			_ = h.db.Model(&lead).Update("remark", "Nomer Whatsapp Tidak Valid")
+			log.Printf("[assign] lead_id=%s ditolak: nomor WA tidak valid/ tidak terdaftar (phone=%s)", leadID, leadPhone)
+			return fmt.Errorf("nomor WhatsApp lead tidak valid atau tidak terdaftar: %s", lead.LeadID)
+		} else if provider == "waba" && !CheckWabaNumberExists(lead.Phone) {
+			_ = h.db.Model(&lead).Update("remark", "Nomer Whatsapp Tidak Valid")
+			log.Printf("[assign] lead_id=%s ditolak: nomor WA tidak valid/ tidak terdaftar (phone=%s)", leadID, leadPhone)
+			return fmt.Errorf("nomor WhatsApp lead tidak valid atau tidak terdaftar: %s", lead.LeadID)
+		}
 	}
 
 	now := time.Now()
@@ -392,10 +399,17 @@ func (h *LeadsHandler) Assign(c *gin.Context) {
 	// Validasi nomor WA customer (sama seperti Assign All / processAssignment).
 	// Gate ini WAHA-spesifik — dilewati saat provider aktif = waba.
 	leadPhone := strings.TrimSpace(lead.Phone)
-	if activeWhatsAppProvider(h.db) == "waha" && leadPhone != "" && !CheckNumberExists(h.db, lead.Phone) {
-		_ = h.db.Model(&lead).Update("remark", "Nomer Whatsapp Tidak Valid")
-		fail(c, http.StatusBadRequest, "Nomor WhatsApp lead tidak valid atau tidak terdaftar di WA", nil)
-		return
+	if leadPhone != "" {
+		provider := activeWhatsAppProvider(h.db)
+		if provider == "waha" && !CheckNumberExists(h.db, lead.Phone) {
+			_ = h.db.Model(&lead).Update("remark", "Nomer Whatsapp Tidak Valid")
+			fail(c, http.StatusBadRequest, "Nomor WhatsApp lead tidak valid atau tidak terdaftar di WA", nil)
+			return
+		} else if provider == "waba" && !CheckWabaNumberExists(lead.Phone) {
+			_ = h.db.Model(&lead).Update("remark", "Nomer Whatsapp Tidak Valid")
+			fail(c, http.StatusBadRequest, "Nomor WhatsApp lead tidak valid atau tidak terdaftar di WA", nil)
+			return
+		}
 	}
 	userID := currentUserID(c)
 	now := time.Now()

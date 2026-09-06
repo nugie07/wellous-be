@@ -133,6 +133,10 @@ func main() {
 		protected.GET("/settings", settings.Get)
 		protected.PUT("/settings/:key", settings.Update)
 
+		protected.GET("/waba-validator/status", ProxyWAValidatorStatus)
+		protected.GET("/waba-validator/qr", ProxyWAValidatorQR)
+		protected.POST("/waba-validator/logout", ProxyWAValidatorLogout)
+
 		emailTest := newEmailTestHandler(db)
 		protected.POST("/email/test", emailTest.SendTest)
 	}
