@@ -91,7 +91,7 @@ func main() {
 		protected.GET("/vendors", vendors.List)
 		protected.POST("/vendors", vendors.Create)
 		protected.POST("/vendors/suspend", vendors.Suspend)
-		protected.POST("/vendors/unsuspend", vendors.Unsuspend)
+		protected.POST("/vendors/active", vendors.Active)
 		protected.GET("/vendors/:id", vendors.Get)
 		protected.PUT("/vendors/:id", vendors.Update)
 		protected.DELETE("/vendors/:id", vendors.Delete)

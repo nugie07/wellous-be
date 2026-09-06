@@ -411,7 +411,7 @@ func (h *VendorsHandler) Suspend(c *gin.Context) {
 	h.setVendorsStatus(c, vendorStatusSuspended)
 }
 
-func (h *VendorsHandler) Unsuspend(c *gin.Context) {
+func (h *VendorsHandler) Active(c *gin.Context) {
 	h.setVendorsStatus(c, vendorStatusActive)
 }
 
