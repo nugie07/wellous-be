@@ -268,6 +268,14 @@ func markMessageLog(db *gorm.DB, log MessageLog, status string, providerResult *
 	db.Model(&MessageLog{}).Where("id = ?", log.ID).Updates(updates)
 }
 
+func sanitizeWABAVariable(val string) string {
+	val = strings.TrimSpace(val)
+	if val == "" {
+		return "-"
+	}
+	return strings.ReplaceAll(val, "|", " ")
+}
+
 func sendAssignmentMessages(db *gorm.DB, lead Lead, vendor Vendor, product Product) {
 	provider := activeWhatsAppProvider(db)
 
@@ -305,13 +313,13 @@ func sendAssignmentMessages(db *gorm.DB, lead Lead, vendor Vendor, product Produ
 	}
 	dealerTemplateCode := resolveWABATemplateCode(db, product.DealerTemplateCode, appshdDealerTemplateCodeSettingKey)
 	dealerVariables := []string{
-		vendor.Name,
-		resolveProductName(lead, product),
-		lead.Name,
-		normalizeReadablePhone(lead.Phone),
-		lead.IgTiktok,
-		lead.City,
-		lead.Information,
+		sanitizeWABAVariable(vendor.Name),
+		sanitizeWABAVariable(resolveProductName(lead, product)),
+		sanitizeWABAVariable(lead.Name),
+		sanitizeWABAVariable(normalizeReadablePhone(lead.Phone)),
+		sanitizeWABAVariable(lead.IgTiktok),
+		sanitizeWABAVariable(lead.City),
+		sanitizeWABAVariable(lead.Information),
 	}
 
 	customerMessage := buildCustomerAssignedMessage(lead, product)
@@ -326,7 +334,7 @@ func sendAssignmentMessages(db *gorm.DB, lead Lead, vendor Vendor, product Produ
 	if customerProductName == "" {
 		customerProductName = resolveProductName(lead, product)
 	}
-	customerVariables := []string{lead.Name, customerProductName, vendor.Name}
+	customerVariables := []string{sanitizeWABAVariable(lead.Name), sanitizeWABAVariable(customerProductName), sanitizeWABAVariable(vendor.Name)}
 
 	dealerLog := buildMessageLog(lead, vendor, "dealer", dealerTemplateKey, vendor.WhatsappNumber, dealerMessage, provider)
 	if err := db.Create(&dealerLog).Error; err == nil {
