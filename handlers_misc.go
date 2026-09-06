@@ -231,6 +231,7 @@ func vendorToResp(v Vendor, productIDs []string) gin.H {
 		"address":         v.Address,
 		"long":            v.Long,
 		"lat":             v.Lat,
+		"status":          normalizeVendorStatus(v.Status),
 		"product_ids":     productIDs,
 		"created_at":      v.CreatedAt,
 	}
@@ -239,6 +240,8 @@ func vendorToResp(v Vendor, productIDs []string) gin.H {
 func (h *VendorsHandler) List(c *gin.Context) {
 	search := strings.TrimSpace(c.Query("search"))
 	productID := strings.TrimSpace(c.Query("product_id"))
+	status := normalizeVendorStatus(c.Query("status"))
+	statusFilter := strings.TrimSpace(c.Query("status"))
 	var vendors []Vendor
 	q := h.db.Model(&Vendor{})
 	if search != "" {
@@ -246,6 +249,9 @@ func (h *VendorsHandler) List(c *gin.Context) {
 	}
 	if productID != "" {
 		q = q.Joins("JOIN vendor_products ON vendor_products.vendor_id = vendors.id").Where("vendor_products.product_id = ?", productID)
+	}
+	if statusFilter != "" {
+		q = q.Where("LOWER(COALESCE(NULLIF(TRIM(status), ''), ?)) = ?", vendorStatusActive, status)
 	}
 	q.Find(&vendors)
 
@@ -286,7 +292,7 @@ func (h *VendorsHandler) Create(c *gin.Context) {
 		return
 	}
 
-	v := Vendor{Name: body.Name, Code: body.Code, Email: body.Email, WhatsappNumber: body.WhatsappNumber, Address: body.Address, Long: body.Long, Lat: body.Lat}
+	v := Vendor{Name: body.Name, Code: body.Code, Email: body.Email, WhatsappNumber: body.WhatsappNumber, Address: body.Address, Long: body.Long, Lat: body.Lat, Status: vendorStatusActive}
 	if err := h.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&v).Error; err != nil {
 			return err
@@ -342,6 +348,7 @@ func (h *VendorsHandler) Update(c *gin.Context) {
 		Address        string    `json:"address"`
 		Long           float64   `json:"long"`
 		Lat            float64   `json:"lat"`
+		Status         string    `json:"status"`
 		ProductIDs     *[]string `json:"product_ids"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -363,6 +370,11 @@ func (h *VendorsHandler) Update(c *gin.Context) {
 	v.Address = body.Address
 	v.Long = body.Long
 	v.Lat = body.Lat
+	if strings.TrimSpace(body.Status) != "" {
+		v.Status = normalizeVendorStatus(body.Status)
+	} else {
+		v.Status = normalizeVendorStatus(v.Status)
+	}
 
 	if err := h.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Save(&v).Error; err != nil {
@@ -393,6 +405,41 @@ func (h *VendorsHandler) Delete(c *gin.Context) {
 		return
 	}
 	noContent(c)
+}
+
+func (h *VendorsHandler) Suspend(c *gin.Context) {
+	h.setVendorsStatus(c, vendorStatusSuspended)
+}
+
+func (h *VendorsHandler) Unsuspend(c *gin.Context) {
+	h.setVendorsStatus(c, vendorStatusActive)
+}
+
+func (h *VendorsHandler) setVendorsStatus(c *gin.Context, status string) {
+	var body struct {
+		IDs []string `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		fail(c, http.StatusBadRequest, "Validation failed", err.Error())
+		return
+	}
+	ids := normalizeStringList(body.IDs)
+	if len(ids) == 0 {
+		fail(c, http.StatusBadRequest, "ids array is required and must not be empty", nil)
+		return
+	}
+
+	result := h.db.Model(&Vendor{}).Where("id IN ?", ids).Update("status", status)
+	if result.Error != nil {
+		fail(c, http.StatusInternalServerError, "Failed to update vendor status", result.Error.Error())
+		return
+	}
+
+	success(c, gin.H{
+		"status":  status,
+		"ids":     ids,
+		"updated": result.RowsAffected,
+	})
 }
 
 // VendorConfig

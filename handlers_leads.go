@@ -283,6 +283,9 @@ func (h *LeadsHandler) processAssignment(leadID, vendorID, userID string) error 
 		}
 		return fmt.Errorf("database error looking up vendor: %w", err)
 	}
+	if isVendorSuspended(vendor) {
+		return fmt.Errorf("vendor %s is suspended", vendorID)
+	}
 	if strings.TrimSpace(vendor.WhatsappNumber) == "" {
 		return fmt.Errorf("vendor %s has no whatsapp_number", vendorID)
 	}
@@ -367,6 +370,10 @@ func (h *LeadsHandler) Assign(c *gin.Context) {
 			return
 		}
 		fail(c, http.StatusInternalServerError, "Database error", nil)
+		return
+	}
+	if isVendorSuspended(vendor) {
+		fail(c, http.StatusBadRequest, "Vendor is suspended and cannot receive leads", nil)
 		return
 	}
 	if strings.TrimSpace(vendor.WhatsappNumber) == "" {

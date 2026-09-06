@@ -31,6 +31,8 @@ go run .
 - `POST /v1/auth/login` — login
 - `POST /v1/auth/refresh` — refresh token
 - `GET /v1/leads` — list leads (filter: status, product_id, search)
+- `POST /v1/vendors/suspend` — suspend vendors (`{ "ids": [...] }`); suspended vendors are skipped from lead assignment
+- `POST /v1/vendors/unsuspend` — restore suspended vendors
 - `POST /v1/webhooks/typeform/:product_id` — Typeform webhook per product (recommended)
 - `POST /v1/webhooks/typeform` — legacy global webhook (optional `WEBHOOK_TYPEFORM_SECRET`)
 

@@ -87,6 +87,7 @@ type Vendor struct {
 	Address        string    `gorm:"size:255" json:"address"`
 	Long           float64   `gorm:"type:decimal(12,8)" json:"long"`
 	Lat            float64   `gorm:"type:decimal(12,8)" json:"lat"`
+	Status         string    `gorm:"size:20;not null;default:active" json:"status"` // active | suspended
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }

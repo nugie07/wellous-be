@@ -57,6 +57,28 @@ func migrateSchemaDetails(db *gorm.DB) error {
 		END $$`,
 		`DO $$
 		BEGIN
+			IF NOT EXISTS (
+				SELECT 1
+				FROM information_schema.columns
+				WHERE table_schema = 'public' AND table_name = 'vendors' AND column_name = 'status'
+			) THEN
+				ALTER TABLE public.vendors ADD COLUMN status VARCHAR(20) DEFAULT 'active';
+			END IF;
+			UPDATE public.vendors
+			SET status = 'active'
+			WHERE status IS NULL OR TRIM(status) = '';
+			ALTER TABLE public.vendors ALTER COLUMN status SET DEFAULT 'active';
+			ALTER TABLE public.vendors ALTER COLUMN status SET NOT NULL;
+		END $$`,
+		`DO $$
+		BEGIN
+			IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_vendors_status') THEN
+				ALTER TABLE vendors
+				ADD CONSTRAINT chk_vendors_status CHECK (status IN ('active', 'suspended'));
+			END IF;
+		END $$`,
+		`DO $$
+		BEGIN
 			IF EXISTS (
 				SELECT 1
 				FROM information_schema.tables

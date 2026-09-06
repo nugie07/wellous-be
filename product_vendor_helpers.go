@@ -113,6 +113,26 @@ func getVendorProductMap(db *gorm.DB, vendorIDs []string) (map[string][]string, 
 	return result, nil
 }
 
+const (
+	vendorStatusActive    = "active"
+	vendorStatusSuspended = "suspended"
+)
+
+func normalizeVendorStatus(status string) string {
+	if strings.EqualFold(strings.TrimSpace(status), vendorStatusSuspended) {
+		return vendorStatusSuspended
+	}
+	return vendorStatusActive
+}
+
+func isVendorSuspended(v Vendor) bool {
+	return normalizeVendorStatus(v.Status) == vendorStatusSuspended
+}
+
+func vendorStatusFilterSQL() string {
+	return "LOWER(COALESCE(NULLIF(TRIM(vendors.status), ''), '" + vendorStatusActive + "')) = '" + vendorStatusActive + "'"
+}
+
 func vendorSupportsProduct(db *gorm.DB, vendorID, productID string) (bool, error) {
 	var count int64
 	if err := db.Model(&VendorProduct{}).
@@ -128,6 +148,7 @@ func eligibleVendorsForProduct(db *gorm.DB, productID string) ([]Vendor, error) 
 	err := db.Model(&Vendor{}).
 		Joins("JOIN vendor_products ON vendor_products.vendor_id = vendors.id").
 		Where("vendor_products.product_id = ?", productID).
+		Where(vendorStatusFilterSQL()).
 		Order("vendors.name ASC").
 		Find(&vendors).Error
 	return vendors, err
@@ -139,6 +160,7 @@ func eligibleAssignableVendorsForProduct(db *gorm.DB, productID string) ([]Vendo
 		Joins("JOIN vendor_products ON vendor_products.vendor_id = vendors.id").
 		Where("vendor_products.product_id = ?", productID).
 		Where("TRIM(COALESCE(vendors.whatsapp_number, '')) <> ''").
+		Where(vendorStatusFilterSQL()).
 		Order("vendors.name ASC").
 		Find(&vendors).Error
 	return vendors, err
