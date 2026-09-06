@@ -10,19 +10,21 @@ import (
 
 // Products
 type ProductsHandler struct {
-	db *gorm.DB
+	db  *gorm.DB
+	cfg Config
 }
 
-func newProductsHandler(db *gorm.DB) *ProductsHandler {
-	return &ProductsHandler{db: db}
+func newProductsHandler(db *gorm.DB, cfg Config) *ProductsHandler {
+	return &ProductsHandler{db: db, cfg: cfg}
 }
 
-func productToResp(p Product) gin.H {
+func (h *ProductsHandler) productToResp(p Product) gin.H {
 	return gin.H{
 		"id":                        p.ID,
 		"name":                      p.Name,
 		"color_hex":                 p.ColorHex,
 		"typeform_id":               p.TypeformID,
+		"typeform_webhook_url":      buildTypeformWebhookURL(h.cfg, p.ID, p.TypeformWebhookSecret),
 		"message_template":          p.MessageTemplate,
 		"dealer_message_template":   p.DealerMessageTemplate,
 		"customer_message_template": p.CustomerMessageTemplate,
@@ -37,7 +39,7 @@ func (h *ProductsHandler) List(c *gin.Context) {
 	h.db.Order("id").Find(&products)
 	list := make([]gin.H, 0, len(products))
 	for _, p := range products {
-		list = append(list, productToResp(p))
+		list = append(list, h.productToResp(p))
 	}
 	success(c, gin.H{"data": list})
 }
@@ -85,7 +87,11 @@ func (h *ProductsHandler) Create(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "Failed to create product", err.Error())
 		return
 	}
-	created(c, productToResp(product))
+	if err := ensureProductWebhookSecret(h.db, &product); err != nil {
+		fail(c, http.StatusInternalServerError, "Failed to configure product webhook", err.Error())
+		return
+	}
+	created(c, h.productToResp(product))
 }
 
 func (h *ProductsHandler) Get(c *gin.Context) {
@@ -99,7 +105,7 @@ func (h *ProductsHandler) Get(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "Database error", nil)
 		return
 	}
-	success(c, productToResp(product))
+	success(c, h.productToResp(product))
 }
 
 func (h *ProductsHandler) Update(c *gin.Context) {
@@ -170,7 +176,31 @@ func (h *ProductsHandler) Update(c *gin.Context) {
 		fail(c, http.StatusInternalServerError, "Failed to update product", err.Error())
 		return
 	}
-	success(c, productToResp(product))
+	if err := ensureProductWebhookSecret(h.db, &product); err != nil {
+		fail(c, http.StatusInternalServerError, "Failed to configure product webhook", err.Error())
+		return
+	}
+	success(c, h.productToResp(product))
+}
+
+func (h *ProductsHandler) RegenerateTypeformWebhook(c *gin.Context) {
+	id := c.Param("id")
+	var product Product
+	if err := h.db.First(&product, "id = ?", id).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			fail(c, http.StatusNotFound, "Product not found", nil)
+			return
+		}
+		fail(c, http.StatusInternalServerError, "Database error", nil)
+		return
+	}
+
+	product.TypeformWebhookSecret = generateTypeformWebhookSecret()
+	if err := h.db.Model(&product).Update("typeform_webhook_secret", product.TypeformWebhookSecret).Error; err != nil {
+		fail(c, http.StatusInternalServerError, "Failed to regenerate webhook secret", err.Error())
+		return
+	}
+	success(c, h.productToResp(product))
 }
 
 func (h *ProductsHandler) Delete(c *gin.Context) {

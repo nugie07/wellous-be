@@ -277,24 +277,16 @@ func markTypeformTrxFailed(db *gorm.DB, trx TypeformTrx, reason string) {
 	}
 }
 
-// TypeformWebhook receives POST from Typeform, stores payload in typeform_trx.
-// Auth via header or query secret (no JWT).
+// Typeform receives POST from Typeform (legacy global secret). Prefer per-product URL.
 func (h *WebhookHandler) Typeform(c *gin.Context) {
-	if h.cfg.WebhookTypeformSecret != "" {
-		auth := c.GetHeader("Authorization")
-		if auth != "" && strings.HasPrefix(strings.ToLower(auth), "bearer ") {
-			token := strings.TrimSpace(auth[7:])
-			if token != h.cfg.WebhookTypeformSecret {
+	if !validateGlobalTypeformWebhookSecret(c, h.cfg.WebhookTypeformSecret) {
+		if strings.TrimSpace(h.cfg.WebhookTypeformSecret) != "" {
+			secret := webhookSecretFromRequest(c)
+			if secret == "" {
+				c.JSON(http.StatusUnauthorized, gin.H{"error": "Missing webhook secret"})
+			} else {
 				c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid webhook secret"})
-				return
 			}
-		} else if secret := c.Query("secret"); secret != "" {
-			if secret != h.cfg.WebhookTypeformSecret {
-				c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid webhook secret"})
-				return
-			}
-		} else {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Missing webhook secret"})
 			return
 		}
 	}
@@ -305,6 +297,51 @@ func (h *WebhookHandler) Typeform(c *gin.Context) {
 		return
 	}
 
+	h.handleTypeformPayload(c, body, nil)
+}
+
+// TypeformForProduct receives POST for a specific product webhook URL.
+func (h *WebhookHandler) TypeformForProduct(c *gin.Context) {
+	productID := strings.TrimSpace(c.Param("product_id"))
+	if productID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Missing product id"})
+		return
+	}
+
+	var product Product
+	if err := h.db.First(&product, "id = ?", productID).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Product not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+		return
+	}
+
+	if strings.TrimSpace(product.TypeformWebhookSecret) == "" {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Product webhook secret is not configured"})
+		return
+	}
+	if !validateProductTypeformWebhookSecret(c, product.TypeformWebhookSecret) {
+		secret := webhookSecretFromRequest(c)
+		if secret == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Missing webhook secret"})
+		} else {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid webhook secret"})
+		}
+		return
+	}
+
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid body"})
+		return
+	}
+
+	h.handleTypeformPayload(c, body, &product)
+}
+
+func (h *WebhookHandler) handleTypeformPayload(c *gin.Context, body []byte, forcedProduct *Product) {
 	var payload JSONB
 	if err := json.Unmarshal(body, &payload); err != nil {
 		payload = JSONB{"raw": string(body)}
@@ -336,12 +373,24 @@ func (h *WebhookHandler) Typeform(c *gin.Context) {
 		return
 	}
 
-	resolvedProductID, failureReason, err := resolveLeadProductIDFromTypeform(h.db, formID, webhookPayload.FormResponse.Hidden.Product)
-	if err != nil {
-		markTypeformTrxFailed(h.db, trx, "failed to resolve product")
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to resolve product"})
-		return
+	var resolvedProductID string
+	var failureReason string
+	var err error
+
+	if forcedProduct != nil {
+		resolvedProductID = forcedProduct.ID
+		if strings.TrimSpace(forcedProduct.TypeformID) != "" && formID != "" && formID != strings.TrimSpace(forcedProduct.TypeformID) {
+			failureReason = "typeform form_id does not match product typeform_id"
+		}
+	} else {
+		resolvedProductID, failureReason, err = resolveLeadProductIDFromTypeform(h.db, formID, webhookPayload.FormResponse.Hidden.Product)
+		if err != nil {
+			markTypeformTrxFailed(h.db, trx, "failed to resolve product")
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to resolve product"})
+			return
+		}
 	}
+
 	if failureReason != "" {
 		markTypeformTrxFailed(h.db, trx, failureReason)
 		c.JSON(http.StatusOK, gin.H{"received": true, "id": trx.ID, "status": "failed"})
@@ -386,10 +435,11 @@ func (h *WebhookHandler) Typeform(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"received": true,
-		"id":       trx.ID,
-		"status":   "processed",
-		"lead_id":  lead.LeadID,
+		"received":   true,
+		"id":         trx.ID,
+		"status":     "processed",
+		"lead_id":    lead.LeadID,
+		"product_id": lead.ProductID,
 	})
 }
 

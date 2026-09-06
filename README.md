@@ -5,7 +5,8 @@ Auth: JWT. Webhook: Typeform → `typeform_trx`.
 
 - **API base:** `http://api-wellous.lokal.test/v1`
 - **Swagger:** `http://swg-wellous.lokal.test` (OpenAPI spec in `services/swagger/swg_wellous/openapi.yaml`)
-- **Typeform webhook:** `POST http://api-wellous.lokal.test/v1/webhooks/typeform`
+- **Typeform webhook (per product):** `POST http://api-wellous.lokal.test/v1/webhooks/typeform/{product_id}?secret=...`
+- **Typeform webhook (legacy):** `POST http://api-wellous.lokal.test/v1/webhooks/typeform`
 
 ## Run locally (Docker)
 
@@ -30,13 +31,24 @@ go run .
 - `POST /v1/auth/login` — login
 - `POST /v1/auth/refresh` — refresh token
 - `GET /v1/leads` — list leads (filter: status, product_id, search)
-- `POST /v1/webhooks/typeform` — Typeform webhook (no JWT; use secret)
+- `POST /v1/webhooks/typeform/:product_id` — Typeform webhook per product (recommended)
+- `POST /v1/webhooks/typeform` — legacy global webhook (optional `WEBHOOK_TYPEFORM_SECRET`)
 
 All other routes require `Authorization: Bearer <access_token>`.
 
-## Typeform webhook
+## Typeform webhook (per product)
 
-Webhook URL:
+Each product has a unique webhook URL (shown in Global Settings → Product). Copy it into Typeform Admin → Connect → Webhooks for that product's form.
+
+Example:
+
+```bash
+http://api-wellous.lokal.test/v1/webhooks/typeform/sglow?secret=<product_secret>
+```
+
+Set `WEBHOOK_PUBLIC_BASE_URL` in `.env` to the public API base used when generating webhook URLs (prod example: `https://wellous-api.lalapan.online`).
+
+Legacy global webhook (single secret for all forms):
 
 ```bash
 http://api-wellous.lokal.test/v1/webhooks/typeform

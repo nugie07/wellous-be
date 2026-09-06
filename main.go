@@ -43,6 +43,7 @@ func main() {
 		log.Fatalf("failed to apply schema details: %v", err)
 	}
 	seed(db)
+	backfillProductWebhookSecrets(db)
 
 	r := gin.Default()
 	r.Use(corsMiddleware())
@@ -62,6 +63,7 @@ func main() {
 	// Webhook (no JWT)
 	webhook := newWebhookHandler(db, cfg)
 	r.POST("/v1/webhooks/typeform", webhook.Typeform)
+	r.POST("/v1/webhooks/typeform/:product_id", webhook.TypeformForProduct)
 	r.POST("/v1/webhooks/waha-incoming", webhook.WAHAIncoming)
 
 	protected := r.Group("/v1")
@@ -77,11 +79,12 @@ func main() {
 		protected.PUT("/users/:id", users.Update)
 		protected.DELETE("/users/:id", users.Delete)
 
-		products := newProductsHandler(db)
+		products := newProductsHandler(db, cfg)
 		protected.GET("/products", products.List)
 		protected.POST("/products", products.Create)
 		protected.GET("/products/:id", products.Get)
 		protected.PUT("/products/:id", products.Update)
+		protected.POST("/products/:id/regenerate-typeform-webhook", products.RegenerateTypeformWebhook)
 		protected.DELETE("/products/:id", products.Delete)
 
 		vendors := newVendorsHandler(db)

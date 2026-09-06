@@ -56,6 +56,7 @@ type Product struct {
 	Name                    string    `gorm:"size:64;not null" json:"name"`
 	ColorHex                string    `gorm:"column:color_hex;size:20" json:"color_hex"`
 	TypeformID              string    `gorm:"column:typeform_id;size:64" json:"typeform_id"`
+	TypeformWebhookSecret   string    `gorm:"column:typeform_webhook_secret;size:64" json:"-"`
 	MessageTemplate         string    `gorm:"column:message_template;type:text" json:"message_template"`
 	DealerMessageTemplate   string    `gorm:"column:dealer_message_template;type:text" json:"dealer_message_template"`
 	CustomerMessageTemplate string    `gorm:"column:customer_message_template;type:text" json:"customer_message_template"`

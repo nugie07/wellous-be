@@ -6,6 +6,16 @@ func migrateSchemaDetails(db *gorm.DB) error {
 	statements := []string{
 		`DO $$
 		BEGIN
+			IF NOT EXISTS (
+				SELECT 1
+				FROM information_schema.columns
+				WHERE table_name = 'products' AND column_name = 'typeform_webhook_secret'
+			) THEN
+				ALTER TABLE products ADD COLUMN typeform_webhook_secret VARCHAR(64);
+			END IF;
+		END $$`,
+		`DO $$
+		BEGIN
 			IF EXISTS (
 				SELECT 1
 				FROM information_schema.columns
