@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 )
 
 type Config struct {
@@ -51,7 +50,7 @@ func loadConfig() Config {
 		JWTSecret:             envOrDefault("JWT_SECRET", "wellous-change-this-secret"),
 		JWTExpiryMinutes:      envIntOrDefault("JWT_EXPIRY_MINUTES", 1440),
 		WebhookTypeformSecret: envOrDefault("WEBHOOK_TYPEFORM_SECRET", ""),
-		WebhookPublicBaseURL:  strings.TrimRight(envOrDefault("WEBHOOK_PUBLIC_BASE_URL", "http://api-wellous.lokal.test"), "/"),
+		WebhookPublicBaseURL:  normalizeWebhookPublicBaseURL(envOrDefault("WEBHOOK_PUBLIC_BASE_URL", defaultWebhookPublicBaseURL)),
 		DBHost:                envOrDefault("DB_HOST", "postgres"),
 		DBPort:                envOrDefault("DB_PORT", "5432"),
 		DBUser:                envOrDefault("DB_USER", "nuradigital"),

@@ -5,8 +5,8 @@ Auth: JWT. Webhook: Typeform → `typeform_trx`.
 
 - **API base:** `http://api-wellous.lokal.test/v1`
 - **Swagger:** `http://swg-wellous.lokal.test` (OpenAPI spec in `services/swagger/swg_wellous/openapi.yaml`)
-- **Typeform webhook (per product):** `POST http://api-wellous.lokal.test/v1/webhooks/typeform/{product_id}?secret=...`
-- **Typeform webhook (legacy):** `POST http://api-wellous.lokal.test/v1/webhooks/typeform`
+- **Typeform webhook (per product):** `POST https://api-wellous.lokal.test/v1/webhooks/typeform/{product_id}?secret=...`
+- **Typeform webhook (legacy):** `POST https://api-wellous.lokal.test/v1/webhooks/typeform`
 
 ## Run locally (Docker)
 
@@ -43,15 +43,17 @@ Each product has a unique webhook URL (shown in Global Settings → Product). Co
 Example:
 
 ```bash
-http://api-wellous.lokal.test/v1/webhooks/typeform/sglow?secret=<product_secret>
+https://api-wellous.lokal.test/v1/webhooks/typeform/sglow?secret=<product_secret>
 ```
+
+Typeform only accepts HTTPS webhook URLs. Generated product URLs (list/create/update/regenerate) always use `https://`, even if `WEBHOOK_PUBLIC_BASE_URL` is set with `http://`.
 
 Set `WEBHOOK_PUBLIC_BASE_URL` in `.env` to the public API base used when generating webhook URLs (prod example: `https://wellous-api.lalapan.online`).
 
 Legacy global webhook (single secret for all forms):
 
 ```bash
-http://api-wellous.lokal.test/v1/webhooks/typeform
+https://api-wellous.lokal.test/v1/webhooks/typeform
 ```
 
 Jika `WEBHOOK_TYPEFORM_SECRET` diisi di `.env`, kirim salah satu:
@@ -63,7 +65,7 @@ Authorization: Bearer <WEBHOOK_TYPEFORM_SECRET>
 atau query string:
 
 ```bash
-http://api-wellous.lokal.test/v1/webhooks/typeform?secret=<WEBHOOK_TYPEFORM_SECRET>
+https://api-wellous.lokal.test/v1/webhooks/typeform?secret=<WEBHOOK_TYPEFORM_SECRET>
 ```
 
 Payload JSON dari Typeform akan disimpan utuh ke kolom `typeform_trx.payload`, sehingga hasil submission, answers, hidden fields, metadata, dan struktur asli request tetap tersimpan untuk diproses nanti.

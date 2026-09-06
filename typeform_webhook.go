@@ -10,6 +10,8 @@ import (
 	"gorm.io/gorm"
 )
 
+const defaultWebhookPublicBaseURL = "https://api-wellous.lokal.test"
+
 func generateTypeformWebhookSecret() string {
 	buf := make([]byte, 24)
 	if _, err := rand.Read(buf); err != nil {
@@ -18,11 +20,26 @@ func generateTypeformWebhookSecret() string {
 	return hex.EncodeToString(buf)
 }
 
-func buildTypeformWebhookURL(cfg Config, productID, secret string) string {
-	base := strings.TrimRight(cfg.WebhookPublicBaseURL, "/")
+// normalizeWebhookPublicBaseURL forces HTTPS because Typeform rejects HTTP webhook URLs.
+func normalizeWebhookPublicBaseURL(raw string) string {
+	base := strings.TrimRight(strings.TrimSpace(raw), "/")
 	if base == "" {
-		base = "http://api-wellous.lokal.test"
+		return defaultWebhookPublicBaseURL
 	}
+
+	lower := strings.ToLower(base)
+	switch {
+	case strings.HasPrefix(lower, "https://"):
+		return "https://" + strings.TrimSpace(base[len("https://"):])
+	case strings.HasPrefix(lower, "http://"):
+		return "https://" + strings.TrimSpace(base[len("http://"):])
+	default:
+		return "https://" + base
+	}
+}
+
+func buildTypeformWebhookURL(cfg Config, productID, secret string) string {
+	base := normalizeWebhookPublicBaseURL(cfg.WebhookPublicBaseURL)
 	productID = strings.TrimSpace(productID)
 	secret = strings.TrimSpace(secret)
 	if productID == "" || secret == "" {
