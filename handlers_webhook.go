@@ -71,7 +71,7 @@ func canonicalTypeformField(ref string, titles map[string]string) string {
 	title := strings.TrimSpace(strings.ToLower(titles[ref]))
 	title = strings.ReplaceAll(title, "*", "")
 
-	if strings.Contains(title, "nama lengkap") {
+	if strings.Contains(title, "nama lengkap") || strings.Contains(title, "nama kamu") || title == "nama" || strings.Contains(title, "nama") {
 		return "name"
 	}
 	if strings.Contains(title, "nomor telepon") {

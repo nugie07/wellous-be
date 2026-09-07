@@ -5,11 +5,27 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
+
+var rrMutex sync.Mutex
+var rrIndex = map[string]int{}
+
+func getNextVendorID(db *gorm.DB, productID string) string {
+	vendors, _ := eligibleAssignableVendorsForProduct(db, productID)
+	if len(vendors) == 0 {
+		return ""
+	}
+	rrMutex.Lock()
+	defer rrMutex.Unlock()
+	idx := rrIndex[productID] % len(vendors)
+	rrIndex[productID] = idx + 1
+	return vendors[idx].ID
+}
 
 type LeadsHandler struct {
 	db *gorm.DB
@@ -71,9 +87,43 @@ func (h *LeadsHandler) List(c *gin.Context) {
 	q.Count(&total)
 	q.Order("created_at DESC").Offset((page - 1) * perPage).Limit(perPage).Find(&leads)
 
+	var leadIDs []string
+	for _, l := range leads {
+		if l.Status == "Assigned" {
+			leadIDs = append(leadIDs, l.LeadID)
+		}
+	}
+
+	vendorMap := make(map[string]*Vendor)
+	var trxMap map[string]LeadTrx
+	if len(leadIDs) > 0 {
+		var trxs []LeadTrx
+		h.db.Where("lead_id IN ?", leadIDs).Order("assigned_timestamp DESC").Find(&trxs)
+		trxMap = make(map[string]LeadTrx)
+		var vendorIDs []string
+		for _, t := range trxs {
+			if _, exists := trxMap[t.LeadID]; !exists {
+				trxMap[t.LeadID] = t
+				vendorIDs = append(vendorIDs, t.VendorID)
+			}
+		}
+
+		if len(vendorIDs) > 0 {
+			var vendors []Vendor
+			h.db.Where("id IN ?", vendorIDs).Find(&vendors)
+			for i := range vendors {
+				vendorMap[vendors[i].ID] = &vendors[i]
+			}
+		}
+	}
+
 	dataList := make([]gin.H, 0, len(leads))
 	for _, l := range leads {
-		dataList = append(dataList, leadToResp(l, nil))
+		var v *Vendor
+		if t, ok := trxMap[l.LeadID]; ok {
+			v = vendorMap[t.VendorID]
+		}
+		dataList = append(dataList, leadToResp(l, v))
 	}
 	success(c, gin.H{
 		"data": dataList,
@@ -462,9 +512,20 @@ func (h *LeadsHandler) AssignBulk(c *gin.Context) {
 
 	go func() {
 		for _, a := range body.Assignments {
-			err := h.processAssignment(a.LeadID, a.VendorID, userID)
+			vid := a.VendorID
+			if vid == "" {
+				var lead Lead
+				if err := h.db.Where("lead_id = ?", a.LeadID).First(&lead).Error; err == nil {
+					vid = getNextVendorID(h.db, lead.ProductID)
+				}
+			}
+			if vid == "" {
+				job.increment(true)
+				continue
+			}
+			err := h.processAssignment(a.LeadID, vid, userID)
 			if err != nil {
-				log.Printf("assign bulk job %s: failed lead_id=%s vendor_id=%s err=%v", job.ID, a.LeadID, a.VendorID, err)
+				log.Printf("assign bulk job %s: failed lead_id=%s vendor_id=%s err=%v", job.ID, a.LeadID, vid, err)
 			}
 			job.increment(err != nil)
 		}

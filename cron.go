@@ -52,25 +52,16 @@ func runAutoAssign(db *gorm.DB, h *LeadsHandler) {
 	log.Printf("[cron] starting auto-assign: %d unassigned leads", len(unassignedLeads))
 
 	successCount, failCount := 0, 0
-	nextVendorIndexByProduct := map[string]int{}
 	for _, lead := range unassignedLeads {
-		vendors, err := eligibleAssignableVendorsForProduct(db, lead.ProductID)
-		if err != nil {
-			log.Printf("[cron] failed to fetch vendors for product_id=%s: %v", lead.ProductID, err)
-			failCount++
-			continue
-		}
-		if len(vendors) == 0 {
+		vid := getNextVendorID(db, lead.ProductID)
+		if vid == "" {
 			log.Printf("[cron] no eligible vendors for product_id=%s lead_id=%s", lead.ProductID, lead.LeadID)
 			failCount++
 			continue
 		}
 
-		idx := nextVendorIndexByProduct[lead.ProductID] % len(vendors)
-		nextVendorIndexByProduct[lead.ProductID]++
-		vendor := vendors[idx]
-		if err := h.processAssignment(lead.LeadID, vendor.ID, ""); err != nil {
-			log.Printf("[cron] failed to assign lead_id=%s vendor_id=%s: %v", lead.LeadID, vendor.ID, err)
+		if err := h.processAssignment(lead.LeadID, vid, ""); err != nil {
+			log.Printf("[cron] failed to assign lead_id=%s vendor_id=%s: %v", lead.LeadID, vid, err)
 			failCount++
 		} else {
 			successCount++
